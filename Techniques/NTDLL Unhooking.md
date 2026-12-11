@@ -15,26 +15,32 @@ type: technique
 created: 2026-12-09
 related:
   - "[[Hell's Gate]]"
-  - "[[User-Mode API Hooking and Inline Hooking]]"
-  - "[[Windows System Calls and Direct Syscalls]]"
-  - "[[Portable Executable (PE) Format and Export Address Table (EAT)]]"
-  - "[[Windows Native API and Virtual Memory Protections]]"
-  - "[[Process Environment Block (PEB) and Thread Environment Block (TEB)]]"
-  - "[[Windows Section Objects, File Mapping, and KnownDlls]]"
-  - "[[Windows Process Creation, Suspended Processes, and Shared ASLR]]"
-  - "[[Windows Symbol Server, Winbindex, and PE Build Metadata]]"
+  - "[[Inline Hooking - User-Mode API Hooking]]"
+  - "[[Kernel Patch Protection (PatchGuard)]]"
+  - "[[Windows System Calls (Syscalls)]]"
+  - "[[Direct Syscalls - Indirect Syscalls]]"
+  - "[[Portable Executable (PE) Format]]"
+  - "[[Windows Native API]]"
+  - "[[Virtual Memory Protections]]"
+  - "[[Process Environment Block (PEB)]]"
+  - "[[Windows Section Objects - File Mapping]]"
+  - "[[KnownDlls]]"
+  - "[[Windows Process Creation Lifecycle]]"
+  - "[[Per-Boot Shared ASLR]]"
+  - "[[Microsoft Symbol Server - Winbindex]]"
+  - "[[Event Tracing for Windows (ETW)]]"
 ---
 
 # NTDLL Unhooking
 
 > [!abstract] Tóm tắt tổng quan
-> **NTDLL Unhooking** là một kỹ thuật thao tác bộ nhớ ở User Mode trên Windows được nghiên cứu rộng rãi trong lĩnh vực an toàn điểm cuối (*endpoint security*) và kỹ thuật telemetry phòng thủ. Thay vì đi vòng qua [[User-Mode API Hooking and Inline Hooking|user-mode inline API hooks]] bằng các stub hợp ngữ riêng (như [[Hell's Gate]] hoặc [[Windows System Calls and Direct Syscalls|Direct/Indirect Syscalls]]), NTDLL Unhooking khôi phục vùng mã thực thi `.text` của `ntdll.dll` đang nạp trong tiến trình về nguyên bản bằng cách đối chiếu và thay thế bằng section `.text` sạch lấy từ một nguồn hệ thống ngoài — bao gồm tệp trên đĩa, thư mục nhân `\KnownDlls`, tiến trình con tạm dừng/gỡ lỗi, hoặc Microsoft Public Symbol Server.
+> **NTDLL Unhooking** là một kỹ thuật thao tác bộ nhớ ở User Mode trên Windows được nghiên cứu rộng rãi trong lĩnh vực an toàn điểm cuối (*endpoint security*) và kỹ thuật telemetry phòng thủ. Thay vì đi vòng qua [[Inline Hooking - User-Mode API Hooking|user-mode inline API hooks]] bằng các stub hợp ngữ riêng (như [[Hell's Gate]] hoặc [[Direct Syscalls - Indirect Syscalls]]), NTDLL Unhooking khôi phục vùng mã thực thi `.text` của `ntdll.dll` đang nạp trong tiến trình về nguyên bản bằng cách đối chiếu và thay thế bằng section `.text` sạch lấy từ một nguồn hệ thống ngoài — bao gồm tệp trên đĩa, thư mục nhân `\KnownDlls`, tiến trình con tạm dừng/gỡ lỗi, hoặc Microsoft Public Symbol Server.
 
 ---
 
 ## 1. Vị trí trong hệ phân loại kỹ thuật nghiên cứu User-Mode Hooking
 
-Trên Windows 64-bit, **Kernel Patch Protection (PatchGuard)** cấm các phần mềm bảo mật sửa trực tiếp bảng điều phối nhân SSDT (xem [[User-Mode API Hooking and Inline Hooking]]). Vì thế nhiều giải pháp EDR kết hợp kernel callbacks với các inline hook cài trực tiếp vào section `.text` của `ntdll.dll` trong mỗi tiến trình.
+Trên Windows 64-bit, **[[Kernel Patch Protection (PatchGuard)]]** cấm các phần mềm bảo mật sửa trực tiếp bảng điều phối nhân SSDT. Vì thế nhiều giải pháp EDR kết hợp kernel callbacks với các [[Inline Hooking - User-Mode API Hooking|inline hook]] cài trực tiếp vào section `.text` của `ntdll.dll` trong mỗi tiến trình.
 
 Trong tài liệu nghiên cứu học thuật và phòng thủ, ba mô hình vượt user-mode hook được so sánh trực tiếp như sau:
 
@@ -64,14 +70,14 @@ flowchart TD
 
 ### 2.1 Xác định `ntdll.dll` cục bộ và ranh giới section `.text`
 
-1. **Lấy địa chỉ nền qua PEB:** Theo [[Process Environment Block (PEB) and Thread Environment Block (TEB)]], `ntdll.dll` luôn là mục thứ hai trong `PEB->Ldr->InMemoryOrderModuleList`. Truy xuất `Flink->Flink - 0x10` (trên x64) trả về trực tiếp `DllBase` mà không cần gọi `GetModuleHandle`.
-2. **Xác định `.text` trong PE Header:** Có hai cách tương đương dựa trên [[Portable Executable (PE) Format and Export Address Table (EAT)]]:
+1. **Lấy địa chỉ nền qua PEB:** Theo [[Process Environment Block (PEB)]], `ntdll.dll` luôn là mục thứ hai trong `PEB->Ldr->InMemoryOrderModuleList`. Truy xuất `Flink->Flink - 0x10` (trên x64) trả về trực tiếp `DllBase` mà không cần gọi `GetModuleHandle`.
+2. **Xác định `.text` trong PE Header:** Có hai cách tương đương dựa trên [[Portable Executable (PE) Format]]:
    - **Đọc trực tiếp từ Optional Header:** Dùng `OptionalHeader.BaseOfCode` (thường `0x1000`) và `OptionalHeader.SizeOfCode`.
    - **Duyệt mảng `IMAGE_SECTION_HEADER`:** Dùng macro `IMAGE_FIRST_SECTION(pNtHdrs)`, tìm section `.text` (có thể dùng phép so sánh bitmask 4-byte không phân biệt hoa/thường `(*(PULONG)Name | 0x20202020) == 'xet.'` thay cho `strcmp`) để lấy `VirtualAddress` và `Misc.VirtualSize`.
 
 ### 2.2 Xử lý chênh lệch Alignment trên đĩa (`0x400`) so với trong RAM (`0x1000`)
 
-Đây là điểm kỹ thuật quan trọng nhất quyết định quá trình đối chiếu byte có khớp chính xác hay không (xem [[Portable Executable (PE) Format and Export Address Table (EAT)#3. Các PE Section và sự khác biệt Alignment trên đĩa vs. trong bộ nhớ]]):
+Đây là điểm kỹ thuật quan trọng nhất quyết định quá trình đối chiếu byte có khớp chính xác hay không (xem [[Portable Executable (PE) Format#3. Các PE Section và chênh lệch Alignment trên đĩa vs. trong bộ nhớ]]):
 
 - **Các nguồn đã ánh xạ (*Mapped Sources*):** `CreateFileMapping` kèm `SEC_IMAGE_NO_EXECUTE`, `\KnownDlls`, hoặc tiến trình con tạm dừng đều có `.text` nằm đúng tại **`VirtualAddress` = `0x1000` (4.096 byte)**.
 - **Các nguồn tệp thô (*Raw Byte Sources*):** Đọc bằng `ReadFile` từ đĩa hoặc tải HTTP từ Microsoft Symbol Server giữ nguyên bố cục file gốc, trong đó `.text` thường nằm tại **`PointerToRawData` = `0x400` (1.024 byte)**, dù một số bản Windows build đặc thù vẫn căn ở **`0x1000` (4.096 byte)**.
@@ -101,7 +107,7 @@ PVOID ResolveCleanTextPointer(PVOID pLocalTextBase, PVOID pSourcePeBuffer, bool 
 
 ### 2.3 Chuyển quyền Copy-on-Write (`PAGE_EXECUTE_WRITECOPY`) và kiểm tra trạng thái (`0xB8D18B4C`)
 
-Vì các trang `.text` của `ntdll.dll` mặc định được hệ điều hành chia sẻ chung ở quyền `PAGE_EXECUTE_READ`, thao tác ghi phải chuyển quyền sang **`PAGE_EXECUTE_WRITECOPY`** trước khi khôi phục lại `dwOldProtection` (xem cơ chế Copy-on-Write chi tiết và ví dụ `VirtualProtect` tại [[Windows Native API and Virtual Memory Protections]]).
+Vì các trang `.text` của `ntdll.dll` mặc định được hệ điều hành chia sẻ chung ở quyền `PAGE_EXECUTE_READ`, thao tác ghi phải chuyển quyền sang **`PAGE_EXECUTE_WRITECOPY`** trước khi khôi phục lại `dwOldProtection` (xem cơ chế Copy-on-Write chi tiết và ví dụ `VirtualProtect` tại [[Virtual Memory Protections]]).
 
 Trong môi trường thực hành kiểm chứng, hàm chẩn đoán `PrintStubState` đối chiếu 4 byte đầu của một hàm mục tiêu (như `NtProtectVirtualMemory`) với hằng số `0xB8D18B4C` (`4C 8B D1 B8` ở thứ tự little-endian) để quan sát trực quan trạng thái trước và sau khi khôi phục:
 
@@ -127,24 +133,24 @@ void PrintStubState(LPCSTR szFuncName, PVOID pStubAddr) {
 Các biến thể NTDLL Unhooking được phân biệt dựa theo nguồn lấy ảnh `ntdll.dll` đối chiếu — mỗi nguồn gọi nhóm Windows API khác nhau (có đầy đủ mã nguồn minh họa ở các note vệ tinh liên kết) và tạo ra dấu vết telemetry hoàn toàn khác nhau:
 
 ### 3.1 Nguồn 1: Từ ổ đĩa (`C:\Windows\System32\ntdll.dll`)
-Gồm hai cách truy cập (xem mã nguồn chi tiết tại [[Windows Section Objects, File Mapping, and KnownDlls]]):
+Gồm hai cách truy cập (xem mã nguồn chi tiết tại [[Windows Section Objects - File Mapping]]):
 1. **Đọc tệp thô (`CreateFileA` + `GetFileSize` + `HeapAlloc` + `ReadFile`):** Thu được mảng byte bố cục đĩa (`0x400` / `0x1000`).
 2. **Ánh xạ tệp với `SEC_IMAGE_NO_EXECUTE` (`CreateFileMappingA` + `MapViewOfFile`):** Truyền cờ `PAGE_READONLY | SEC_IMAGE_NO_EXECUTE` (`0x11000000`) giúp ảnh tự căn chỉnh về `0x1000` mà **không kích hoạt callback nhân `PsSetLoadImageNotifyRoutine`**.
 - **Hồ sơ Telemetry:** Dễ bị phát hiện nhất; mẫu hành vi mở `System32\ntdll.dll` trên đĩa kèm `VirtualProtect` lên `ntdll.dll` trong RAM nằm trong danh sách luật cảnh báo cơ bản của hầu hết EDR.
 
 ### 3.2 Nguồn 2: Từ thư mục nhân `\KnownDlls`
-Ánh xạ trực tiếp Section Object dựng sẵn lúc khởi động máy tại **`\KnownDlls\ntdll.dll`** (xem mã nguồn `NtOpenSection` tại [[Windows Section Objects, File Mapping, and KnownDlls]]):
+Ánh xạ trực tiếp Section Object dựng sẵn lúc khởi động máy tại **`\KnownDlls\ntdll.dll`** (xem mã nguồn `NtOpenSection` tại [[KnownDlls]]):
 - Vì Win32 `OpenFileMapping` thất bại với `ERROR_BAD_PATHNAME`, phải dùng Native API **`NtOpenSection`** (`SECTION_MAP_READ`, `OBJECT_ATTRIBUTES`, `OBJ_CASE_INSENSITIVE`) rồi gọi `MapViewOfFile`.
 - **Hồ sơ Telemetry:** Không phát sinh bất kỳ lệnh `CreateFile` đọc ổ đĩa nào; tuy nhiên lệnh `NtOpenSection` nhắm vào `\KnownDlls\ntdll.dll` từ ngoài `LdrLoadDll` vẫn bị theo dõi qua kiểm toán handle nhân và ETW.
 
 ### 3.3 Nguồn 3: Từ tiến trình con tạm dừng hoặc gỡ lỗi (`CREATE_SUSPENDED` / `DEBUG_PROCESS`)
-Tận dụng vòng đời khởi tạo tiến trình 2 giai đoạn và **Per-Boot Shared ASLR** (xem mã nguồn `CreateProcessW` + `ReadProcessMemory` + `DebugActiveProcessStop` tại [[Windows Process Creation, Suspended Processes, and Shared ASLR]]):
+Tận dụng [[Windows Process Creation Lifecycle|vòng đời khởi tạo tiến trình 2 giai đoạn]] và **[[Per-Boot Shared ASLR]]**:
 - Tiến trình con tạo bằng `CREATE_SUSPENDED` hoặc `DEBUG_PROCESS` dừng lại ngay khi nhân vừa ánh xạ `.exe` và bản `ntdll.dll` sạch (trước khi EDR user-mode kịp gắn hook).
 - Nhờ Shared ASLR, `ntdll.dll` trong tiến trình con nằm trùng khớp tuyệt đối về địa chỉ nền và `SizeOfImage` với tiến trình cha.
 - **Hồ sơ Telemetry:** Không đọc đĩa hay mở `\KnownDlls`, nhưng tạo ra cảnh báo hành vi rất mạnh ở Sysmon Event ID 1 (tiến trình con tạo ở trạng thái suspended/debugged rồi bị hủy ngay lập tức) và Event ID 10 (`ReadProcessMemory` đọc đúng dải địa chỉ `ntdll.dll`).
 
 ### 3.4 Nguồn 4: Tải từ Microsoft Public Symbol Server (Winbindex)
-Sử dụng siêu dữ liệu `TimeDateStamp` và `SizeOfImage` đọc từ PE Header cục bộ để ghép URL tải đúng bản build từ `msdl.microsoft.com` qua WinINet (xem mã nguồn `BuildSymbolServerUrl` và `DownloadBinaryViaWinINet` tại [[Windows Symbol Server, Winbindex, and PE Build Metadata]]):
+Sử dụng siêu dữ liệu `TimeDateStamp` và `SizeOfImage` đọc từ PE Header cục bộ để ghép URL tải đúng bản build từ `msdl.microsoft.com` qua WinINet (xem mã nguồn `BuildSymbolServerUrl` và `DownloadBinaryViaWinINet` tại [[Microsoft Symbol Server - Winbindex]]):
 - Tệp tải về có bố cục đĩa thô (cần xử lý chênh lệch `0x400` / `0x1000`).
 - **Hồ sơ Telemetry:** Tránh được I/O cục bộ và tạo tiến trình con, nhưng kéo theo chuỗi nạp DLL mạng (`wininet.dll`, `winhttp.dll`, `sechost.dll`), phụ thuộc kết nối Internet và tạo lưu lượng HTTPS bất thường tới `msdl.microsoft.com` từ một tiến trình không phải debugger.
 
@@ -176,11 +182,17 @@ Vì NTDLL Unhooking chỉ tác động lên vùng nhớ Ring 3, các hệ thốn
 
 ## 6. Bản đồ khái niệm liên quan (Satellite Notes)
 
-- [[User-Mode API Hooking and Inline Hooking]] — PatchGuard (KPP), cơ chế inline hook `JMP` và 3 hướng vượt hook.
-- [[Windows System Calls and Direct Syscalls]] — Standard vs. Direct vs. Indirect Syscalls và kiểm tra chữ ký `0xB8D18B4C`.
-- [[Process Environment Block (PEB) and Thread Environment Block (TEB)]] — Tìm `ntdll.dll` qua `InMemoryOrderModuleList` (`Flink->Flink - 0x10`).
-- [[Portable Executable (PE) Format and Export Address Table (EAT)]] — `IMAGE_SECTION_HEADER`, `BaseOfCode`/`SizeOfCode` và chênh lệch Alignment `0x400` vs. `0x1000`.
-- [[Windows Native API and Virtual Memory Protections]] — Copy-on-Write (`PAGE_EXECUTE_WRITECOPY`) và `NtOpenSection`.
-- [[Windows Section Objects, File Mapping, and KnownDlls]] — `SEC_IMAGE_NO_EXECUTE`, `PsSetLoadImageNotifyRoutine` và `\KnownDlls`.
-- [[Windows Process Creation, Suspended Processes, and Shared ASLR]] — `CREATE_SUSPENDED`, `DEBUG_PROCESS`, `DebugActiveProcessStop` và Per-Boot Shared ASLR.
-- [[Windows Symbol Server, Winbindex, and PE Build Metadata]] — Công thức URL `msdl.microsoft.com` từ `TimeDateStamp` + `SizeOfImage` và WinINet.
+- [[Inline Hooking - User-Mode API Hooking]] — Cơ chế inline hook `JMP` và 3 hướng vượt hook.
+- [[Kernel Patch Protection (PatchGuard)]] — Nguyên nhân EDR phải dùng user-mode hooking trên x64.
+- [[Windows System Calls (Syscalls)]] — Kiến trúc stub `ntdll.dll` và kiểm tra chữ ký `0xB8D18B4C`.
+- [[Direct Syscalls - Indirect Syscalls]] — So sánh Direct/Indirect Syscalls với NTDLL Unhooking.
+- [[Process Environment Block (PEB)]] — Tìm `ntdll.dll` qua `InMemoryOrderModuleList` (`Flink->Flink - 0x10`).
+- [[Portable Executable (PE) Format]] — `IMAGE_SECTION_HEADER`, `BaseOfCode`/`SizeOfCode` và chênh lệch Alignment `0x400` vs. `0x1000`.
+- [[Virtual Memory Protections]] — Copy-on-Write (`PAGE_EXECUTE_WRITECOPY`) và dấu vết `QueryWorkingSetEx`.
+- [[Windows Native API]] — `NtProtectVirtualMemory` và `NtOpenSection`.
+- [[Windows Section Objects - File Mapping]] — `SEC_IMAGE_NO_EXECUTE` và `PsSetLoadImageNotifyRoutine`.
+- [[KnownDlls]] — Ánh xạ `\KnownDlls\ntdll.dll` qua `NtOpenSection` không đọc đĩa.
+- [[Windows Process Creation Lifecycle]] — `CREATE_SUSPENDED`, `DEBUG_PROCESS` và `DebugActiveProcessStop`.
+- [[Per-Boot Shared ASLR]] — Tính bất biến địa chỉ nền `ntdll.dll` giữa tiến trình cha và con.
+- [[Microsoft Symbol Server - Winbindex]] — Công thức URL `msdl.microsoft.com` từ `TimeDateStamp` + `SizeOfImage` và WinINet.
+- [[Event Tracing for Windows (ETW)]] — Giám sát `PROTECTVM` qua ETW-TI tầng nhân.

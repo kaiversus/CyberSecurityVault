@@ -15,19 +15,23 @@ tags:
 type: technique
 created: 2026-12-09
 related:
-  - "[[Windows DLL Search Order and SafeDllSearchMode]]"
-  - "[[DLL Loader Lock and DllMain Constraints]]"
-  - "[[DLL Export Mechanisms, Ordinals, and Module-Definition (.def) Files]]"
-  - "[[Portable Executable (PE) Format and Export Address Table (EAT)]]"
-  - "[[Windows Section Objects, File Mapping, and KnownDlls]]"
-  - "[[Name Mangling, extern C, and MASM Integration]]"
-  - "[[Windows x64 Calling Convention and Syscall ABI]]"
+  - "[[Windows DLL Search Order]]"
+  - "[[DLL Loader Lock (LdrpLoaderLock)]]"
+  - "[[DLL Export Mechanisms]]"
+  - "[[Module-Definition (.def) Files]]"
+  - "[[MFC Satellite DLLs]]"
+  - "[[Turla Kazuar v3 Loader (Pelmeni Wrapper)]]"
+  - "[[Portable Executable (PE) Format]]"
+  - "[[Export Address Table (EAT)]]"
+  - "[[KnownDlls]]"
+  - "[[Name Mangling - Symbol Decoration]]"
+  - "[[Windows x64 Calling Convention]]"
 ---
 
 # DLL Sideloading và DLL Proxying
 
 > [!abstract] Tóm tắt tổng quan
-> **DLL Sideloading** (phân loại trong MITRE ATT&CK **T1574.002**) là kỹ thuật nghiên cứu ranh giới tin cậy thực thi trên Windows, dựa trên [[Windows DLL Search Order and SafeDllSearchMode|Windows DLL Search Order]] để khiến một file thực thi hợp lệ, có chữ ký số nạp một Dynamic Link Library tùy biến đặt cùng thư mục ứng dụng thay vì thư viện gốc trong `C:\Windows\System32`. **DLL Proxying** mở rộng kỹ thuật này bằng cách đổi tên DLL gốc và chuyển tiếp toàn bộ các hàm xuất (*exports*) sang DLL gốc đó — kết hợp **Linker Export Forwarding** ở mức hệ điều hành với **Manual Forwarding** tại một hàm đích — giúp ứng dụng chủ vận hành trơn tru 100% mà không bị lỗi hay thoát đột ngột.
+> **DLL Sideloading** (phân loại trong MITRE ATT&CK **T1574.002**) là kỹ thuật nghiên cứu ranh giới tin cậy thực thi trên Windows, dựa trên [[Windows DLL Search Order]] để khiến một file thực thi hợp lệ, có chữ ký số nạp một Dynamic Link Library tùy biến đặt cùng thư mục ứng dụng thay vì thư viện gốc trong `C:\Windows\System32`. **DLL Proxying** mở rộng kỹ thuật này bằng cách đổi tên DLL gốc và chuyển tiếp toàn bộ các hàm xuất (*exports*) sang DLL gốc đó — kết hợp **Linker Export Forwarding** ở mức hệ điều hành với **Manual Forwarding** tại một hàm đích — giúp ứng dụng chủ vận hành trơn tru 100% mà không bị lỗi hay thoát đột ngột.
 
 ---
 
@@ -37,7 +41,7 @@ Trong thực tế, các hệ thống bảo mật điểm cuối thường áp đ
 
 ### Vì sao `SafeDllSearchMode` không chặn được DLL Sideloading?
 
-Như đã phân tích trong [[Windows DLL Search Order and SafeDllSearchMode]], Windows bật mặc định **`SafeDllSearchMode`** để đẩy *Current Working Directory (CWD)* xuống sau `C:\Windows\System32`. Tuy nhiên, **thư mục chứa chính file `.exe` đang chạy** vẫn luôn đứng ở **Vị trí số 1** trong trình tự dò hệ thống tệp (ngay sau 3 bước kiểm tra ưu tiên: module đã nạp trong RAM, API Sets/SxS Manifests, và thư mục nhân [[Windows Section Objects, File Mapping, and KnownDlls|`\KnownDlls`]]):
+Như đã phân tích trong [[Windows DLL Search Order]], Windows bật mặc định **`SafeDllSearchMode`** để đẩy *Current Working Directory (CWD)* xuống sau `C:\Windows\System32`. Tuy nhiên, **thư mục chứa chính file `.exe` đang chạy** vẫn luôn đứng ở **Vị trí số 1** trong trình tự dò hệ thống tệp (ngay sau 3 bước kiểm tra ưu tiên: module đã nạp trong RAM, API Sets/SxS Manifests, và thư mục nhân [[KnownDlls|`\KnownDlls`]]):
 
 1. Khi một file `.exe` hợp lệ yêu cầu một DLL không thuộc `\KnownDlls` bằng tên ngắn (vd: `DWrite.dll` hay `libcurl.dll`) mà không ghim đường dẫn về `System32`, trình nạp Windows (`ntdll!LdrLoadDll`) luôn dò trong thư mục chứa file `.exe` trước.
 2. Thông thường thao tác dò này trả về `NAME NOT FOUND`, sau đó hệ điều hành mới lùi về `C:\Windows\System32` (hoặc nạp bản DLL đi kèm sẵn trong thư mục ứng dụng).
@@ -56,10 +60,10 @@ flowchart LR
 ```
 
 1. **Lọc sự kiện bằng Process Monitor (Procmon):** Cấu hình bộ lọc gồm `Process Name == <target.exe>`, `Operation == CreateFile`, `Path ends with .dll` và `Result == NAME NOT FOUND`. Những lần dò thất bại trong thư mục cục bộ ngay trước khi nạp thành công từ `C:\Windows\System32\*.dll` chỉ ra các phụ thuộc có thể sideload.
-2. **Kiểm tra bảng nhập hàm (`dumpbin /IMPORTS`):** Phân tích [[Portable Executable (PE) Format and Export Address Table (EAT)|Import Directory]] để xác định:
+2. **Kiểm tra bảng nhập hàm (`dumpbin /IMPORTS`):** Phân tích [[Portable Executable (PE) Format|Import Directory]] để xác định:
    - DLL được nạp tĩnh qua IAT hay nạp động bằng `LoadLibrary`.
-   - Những hàm nào được gọi và có hàm nào bị **nhập hoàn toàn theo chỉ số ordinal** hay không (xem [[DLL Export Mechanisms, Ordinals, and Module-Definition (.def) Files]]).
-3. **Xác minh động bằng Debugger (x64dbg):** Gắn trình gỡ lỗi và đặt breakpoint trên các hàm export của DLL ứng viên để chắc chắn hàm nào thực sự được ứng dụng chủ gọi *sau khi* tiến trình đã khởi tạo xong và thoát khỏi [[DLL Loader Lock and DllMain Constraints|DLL Loader Lock]].
+   - Những hàm nào được gọi và có hàm nào bị **nhập hoàn toàn theo chỉ số ordinal** hay không (xem [[DLL Export Mechanisms]] và [[Module-Definition (.def) Files]]).
+3. **Xác minh động bằng Debugger (x64dbg):** Gắn trình gỡ lỗi và đặt breakpoint trên các hàm export của DLL ứng viên để chắc chắn hàm nào thực sự được ứng dụng chủ gọi *sau khi* tiến trình đã khởi tạo xong và thoát khỏi [[DLL Loader Lock (LdrpLoaderLock)|DLL Loader Lock]].
 
 ---
 
@@ -67,12 +71,12 @@ flowchart LR
 
 ### 3.1 Tránh chạy logic phức tạp trong `DllMain` (Loader Lock)
 
-Đặt mã xử lý nặng, chờ đồng bộ hoặc gọi thêm `LoadLibrary` ngay trong `DllMain` (`DLL_PROCESS_ATTACH`) rất dễ gây **deadlock trên khóa `LdrpLoaderLock`** (xem [[DLL Loader Lock and DllMain Constraints]]). Thiết kế chuẩn luôn giữ `DllMain` tối giản và kích hoạt logic bên trong một **hàm export** được gọi sau khi khởi tạo tiến trình hoàn tất.
+Đặt mã xử lý nặng, chờ đồng bộ hoặc gọi thêm `LoadLibrary` ngay trong `DllMain` (`DLL_PROCESS_ATTACH`) rất dễ gây **deadlock trên khóa `LdrpLoaderLock`** (xem [[DLL Loader Lock (LdrpLoaderLock)]]). Thiết kế chuẩn luôn giữ `DllMain` tối giản và kích hoạt logic bên trong một **hàm export** được gọi sau khi khởi tạo tiến trình hoàn tất.
 
 ### 3.2 Xử lý Import theo Ordinal bằng tệp `.def`
 
 Khi ứng dụng chủ nhập hàm theo số ordinal không bắt đầu từ 1, chỉ dùng `__declspec(dllexport)` sẽ bị lỗi tải tiến trình.
-- **Case Study — `msdtc.exe` -> `msdtctm.dll`:** Kết quả `dumpbin /IMPORTS msdtc.exe` cho thấy `msdtc.exe` nhập `DtcMainExt` từ `msdtctm.dll` duy nhất bằng **Ordinal 4**. Tệp [[DLL Export Mechanisms, Ordinals, and Module-Definition (.def) Files|Module-Definition (`.def`)]] giải quyết chính xác yêu cầu này:
+- **Case Study — `msdtc.exe` -> `msdtctm.dll`:** Kết quả `dumpbin /IMPORTS msdtc.exe` cho thấy `msdtc.exe` nhập `DtcMainExt` từ `msdtctm.dll` duy nhất bằng **Ordinal 4**. Tệp [[Module-Definition (.def) Files|Module-Definition (`.def`)]] giải quyết chính xác yêu cầu này:
 
 ```def
 ; msdtctm.def — Ép trình liên kết MSVC gán đúng Ordinal 4 cho hàm DtcMainExt
@@ -112,7 +116,7 @@ flowchart TD
 
 ### 4.1 Linker Export Forwarding (cho các hàm đi thẳng)
 
-Toàn bộ các hàm không cần can thiệp được chuyển tiếp tự động ngay từ bảng EAT bằng chỉ thị trình liên kết `#pragma comment(linker, ...)` (xem [[DLL Export Mechanisms, Ordinals, and Module-Definition (.def) Files]]):
+Toàn bộ các hàm không cần can thiệp được chuyển tiếp tự động ngay từ bảng EAT bằng chỉ thị trình liên kết `#pragma comment(linker, ...)` (xem [[DLL Export Mechanisms]] và [[Export Address Table (EAT)]]):
 
 ```cpp
 // Chuyển tiếp pass-through cho libcurl.dll -> DLL gốc đã đổi tên là gup.dll
@@ -125,7 +129,7 @@ Trình nạp Windows tự động phân giải thẳng các mục này vào `gup
 
 ### 4.2 Manual Forwarding (cho hàm mục tiêu được can thiệp)
 
-Với duy nhất hàm mục tiêu (chẳng hạn `DWriteCreateFactory` hoặc `curl_easy_init`), Proxy DLL xuất ra hàm C (`extern "C" __declspec(dllexport)` để tránh [[Name Mangling, extern C, and MASM Integration|C++ Name Mangling]]) khớp tuyệt đối nguyên mẫu [[Windows x64 Calling Convention and Syscall ABI|x64 ABI]], chạy tác vụ phụ trên luồng nền để không làm đơ giao diện ứng dụng, rồi gọi chuyển tiếp sang hàm gốc:
+Với duy nhất hàm mục tiêu (chẳng hạn `DWriteCreateFactory` hoặc `curl_easy_init`), Proxy DLL xuất ra hàm C (`extern "C" __declspec(dllexport)` để tránh [[Name Mangling - Symbol Decoration|C++ Name Mangling]]) khớp tuyệt đối nguyên mẫu [[Windows x64 Calling Convention|x64 ABI]], chạy tác vụ phụ trên luồng nền để không làm đơ giao diện ứng dụng, rồi gọi chuyển tiếp sang hàm gốc:
 
 ```cpp
 #include <windows.h>
@@ -205,10 +209,14 @@ Vì DLL Sideloading và DLL Proxying tận dụng hành vi thiết kế hợp l�
 
 ## 6. Bản đồ khái niệm liên quan (Satellite Notes)
 
-- [[Windows DLL Search Order and SafeDllSearchMode]] — Kiểm tra ưu tiên `\KnownDlls`, thứ tự dò thư mục dưới `SafeDllSearchMode`, kiểm toán bằng Procmon và cơ chế phòng vệ.
-- [[DLL Loader Lock and DllMain Constraints]] — Khóa `LdrpLoaderLock`, kịch bản deadlock trong `DllMain` và thiết kế chuyển logic sang hàm export.
-- [[DLL Export Mechanisms, Ordinals, and Module-Definition (.def) Files]] — `__declspec(dllexport)`, gán ordinal bằng file `.def` (`@4`), chỉ thị `#pragma` và so sánh hai kiểu forwarding.
-- [[Portable Executable (PE) Format and Export Address Table (EAT)]] — Import Directory / IAT, import theo ordinal và chuỗi forwarder trong EAT.
-- [[Windows Section Objects, File Mapping, and KnownDlls]] — Lý do các DLL thuộc `\KnownDlls` không thể bị sideload từ thư mục cục bộ.
-- [[Name Mangling, extern C, and MASM Integration]] — Lý do cần `extern "C"` để tránh C++ Name Mangling làm sai lệch tên hàm export.
-- [[Windows x64 Calling Convention and Syscall ABI]] — Giữ đúng quy ước gọi hàm và bố cục tham số trong Manual Forwarding.
+- [[Windows DLL Search Order]] — Kiểm tra ưu tiên `\KnownDlls`, thứ tự dò thư mục dưới `SafeDllSearchMode`, kiểm toán bằng Procmon và cơ chế phòng vệ.
+- [[DLL Loader Lock (LdrpLoaderLock)]] — Khóa `LdrpLoaderLock`, kịch bản deadlock trong `DllMain` và thiết kế chuyển logic sang hàm export.
+- [[DLL Export Mechanisms]] — `__declspec(dllexport)`, chỉ thị `#pragma` Linker Export Forwarding và Manual Forwarding.
+- [[Module-Definition (.def) Files]] — Gán ordinal tường minh (`@4`) và xuất hàm `NONAME` bằng tệp `.def`.
+- [[Portable Executable (PE) Format]] — Import Directory / IAT và import theo ordinal.
+- [[Export Address Table (EAT)]] — Cấu trúc chuỗi forwarder trong bảng xuất của Proxy DLL.
+- [[KnownDlls]] — Lý do các DLL thuộc `\KnownDlls` không thể bị sideload từ thư mục cục bộ.
+- [[Name Mangling - Symbol Decoration]] — Lý do cần `extern "C"` để tránh C++ Name Mangling làm sai lệch tên hàm export.
+- [[Windows x64 Calling Convention]] — Giữ đúng quy ước gọi hàm và bố cục tham số trong Manual Forwarding.
+- [[MFC Satellite DLLs]] — Biến thể sideloading qua tệp tài nguyên dự phòng `*LOC.dll` (MFC 7.0–10.0) không cần proxy export.
+- [[Turla Kazuar v3 Loader (Pelmeni Wrapper)]] — Case study thực tế kết hợp MFC Satellite DLL (`hpbprndiLOC.dll`) với LoadLibrary Control Flow Redirection.

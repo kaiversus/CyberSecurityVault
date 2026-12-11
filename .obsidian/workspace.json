@@ -13,12 +13,32 @@
             "state": {
               "type": "markdown",
               "state": {
-                "file": "Concepts/Process Environment Block (PEB) and Thread Environment Block (TEB).md",
+                "file": "Malware Analysis/Turla Kazuar v3 Loader (Pelmeni Wrapper).md",
                 "mode": "source",
                 "source": false
               },
               "icon": "lucide-file",
-              "title": "Process Environment Block (PEB) and Thread Environment Block (TEB)"
+              "title": "Turla Kazuar v3 Loader (Pelmeni Wrapper)"
+            }
+          }
+        ]
+      },
+      {
+        "id": "f1c684209e06b740",
+        "type": "tabs",
+        "children": [
+          {
+            "id": "966827af586fa282",
+            "type": "leaf",
+            "state": {
+              "type": "markdown",
+              "state": {
+                "file": "Concepts/Anti-Tampering.md",
+                "mode": "source",
+                "source": false
+              },
+              "icon": "lucide-file",
+              "title": "Anti-Tampering"
             }
           }
         ]
@@ -33,7 +53,6 @@
       {
         "id": "a7b454cbc6a990e8",
         "type": "tabs",
-        "dimension": 77.32426303854876,
         "children": [
           {
             "id": "77e3baeb9f53d402",
@@ -81,27 +100,11 @@
             }
           }
         ]
-      },
-      {
-        "id": "1d0db75800a8946d",
-        "type": "tabs",
-        "dimension": 22.67573696145125,
-        "children": [
-          {
-            "id": "8b7c13350f38c53d",
-            "type": "leaf",
-            "state": {
-              "type": "graph",
-              "state": {},
-              "icon": "lucide-git-fork",
-              "title": "Graph view"
-            }
-          }
-        ]
       }
     ],
     "direction": "horizontal",
-    "width": 384.642822265625
+    "width": 384.642822265625,
+    "collapsed": true
   },
   "right": {
     "id": "1b68acb968237283",
@@ -206,27 +209,42 @@
       "bases:Create new base": false
     }
   },
-  "active": "77e3baeb9f53d402",
+  "active": "966827af586fa282",
   "lastOpenFiles": [
+    "Malware Analysis/Turla Kazuar v3 Loader (Pelmeni Wrapper).md",
+    "Concepts/Anti-Tampering.md",
+    "Concepts/MFC Satellite DLLs.md",
+    "Concepts/API Hashing.md",
+    "Concepts/Windows x64 Syscall ABI.md",
+    "Concepts/Windows x64 Calling Convention.md",
+    "Concepts/Direct Syscalls - Indirect Syscalls.md",
+    "Concepts/Windows System Calls (Syscalls).md",
+    "Concepts/Microsoft Symbol Server - Winbindex.md",
+    "Concepts/KnownDlls.md",
+    "Concepts/Windows Section Objects - File Mapping.md",
+    "Concepts/Per-Boot Shared ASLR.md",
+    "Concepts/Windows Process Creation Lifecycle.md",
+    "Concepts/Virtual Memory Protections.md",
+    "Concepts/Windows Native API.md",
+    "Concepts/Windows DLL Search Order.md",
+    "Concepts/Kernel Patch Protection (PatchGuard).md",
+    "Concepts/Linear Congruential Generator (LCG) and PRNG Stream Ciphers.md",
+    "Concepts/Inline Hooking - User-Mode API Hooking.md",
+    "Concepts/Thread Environment Block (TEB).md",
+    "Concepts/Process Environment Block (PEB).md",
+    "Concepts/Export Address Table (EAT).md",
+    "Concepts/Portable Executable (PE) Format.md",
+    "Concepts/Microsoft Macro Assembler (MASM).md",
+    "Concepts/Name Mangling - Symbol Decoration.md",
+    "Concepts/DLL Loader Lock (LdrpLoaderLock).md",
+    "Assets/Kazuar v3 Loader/native_loader_control_flow.png",
+    "Assets/Kazuar v3 Loader/file_execution_chain.png",
+    "Assets/Kazuar v3 Loader/esetcloud_dns_certificate.png",
+    "Assets/Kazuar v3 Loader/com_surrogates.png",
+    "Assets/Kazuar v3 Loader/com_folder_creation.png",
+    "Assets/Kazuar v3 Loader/com_adodb_stream_replication.png",
+    "Assets/Kazuar v3 Loader/com_file_creation.png",
     "POC",
-    "Concepts/Windows DLL Search Order and SafeDllSearchMode.md",
-    "Techniques/DLL Sideloading and DLL Proxying.md",
-    "Concepts/Name Mangling, extern C, and MASM Integration.md",
-    "Techniques/Hell's Gate.md",
-    "Techniques/NTDLL Unhooking.md",
-    "Concepts/API Hashing and the djb2 Algorithm.md",
-    "Concepts/DLL Loader Lock and DllMain Constraints.md",
-    "Concepts/Windows Process Creation, Suspended Processes, and Shared ASLR.md",
-    "Concepts/DLL Export Mechanisms, Ordinals, and Module-Definition (.def) Files.md",
-    "Concepts/Windows Symbol Server, Winbindex, and PE Build Metadata.md",
-    "Concepts/Windows Section Objects, File Mapping, and KnownDlls.md",
-    "Concepts/Windows Native API and Virtual Memory Protections.md",
-    "Concepts/Windows System Calls and Direct Syscalls.md",
-    "Concepts/Windows x64 Calling Convention and Syscall ABI.md",
-    "Welcome.md",
-    "Concepts/User-Mode API Hooking and Inline Hooking.md",
-    "Concepts/Process Environment Block (PEB) and Thread Environment Block (TEB).md",
-    "Concepts/Portable Executable (PE) Format and Export Address Table (EAT).md",
     "Concepts",
     "Techniques"
   ]
